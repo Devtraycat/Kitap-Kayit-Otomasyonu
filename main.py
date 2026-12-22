@@ -1,269 +1,591 @@
 # Başlangıç Tarihi: 20.05.2021
-# Bitiş Tarihi: 22.05.2021 – 18:45
-# instagram.com/yazilimfuryasi
-# yazilimfuryasi.com
+# Orijinal Geliştirici: yazilimfuryasi.com (@yazilimfuryasi)
+# Güncelleme & Katkılar: Devtraycat (2026)
 
-from tkinter import * 
-from tkinter import ttk, messagebox
+from __future__ import annotations
+
+import csv
 import sqlite3
 import webbrowser
+from datetime import datetime
+from pathlib import Path
+from tkinter import (
+    BOTH,
+    BOTTOM,
+    E,
+    END,
+    EW,
+    HORIZONTAL,
+    LEFT,
+    N,
+    NS,
+    RIGHT,
+    S,
+    VERTICAL,
+    W,
+    X,
+    Menu,
+    Tk,
+    Toplevel,
+    filedialog,
+    messagebox,
+    ttk,
+)
 
-class Window(Frame):
-    def __init__(self, master=None):
-        Frame.__init__(self, master)
-        self.master = master
-
-        F1 = Frame(self.master)
-        F1.pack(pady=15, padx=25)
-
-        self.F_listele = Frame(self.master)
-        self.F_ekle = Frame(self.master)
-
-        B1 = Button(F1,text="Kitap Ekle",command=self.ekle, font="bold", cursor="hand2", fg="red", width = 13, height=3)
-        B1.grid(row=0, column=0, padx=20)
-        B2 = Button(F1,text="Kitap Listele",command=self.listele, font="bold", cursor="hand2", fg="green", width = 13, height=3)
-        B2.grid(row=0, column=1)
-        self.baglanti = sqlite3.connect("baglan.sql", check_same_thread=True)
-        self.im = self.baglanti.cursor()
-
-    def ekle(self):
-        if self.F_listele:
-            self.F_listele.destroy()
-        if self.F_ekle:
-            self.F_ekle.destroy()
-        self.F_ekle = Frame(self.master)
-        self.F_ekle.place(x=250,y=150)
-        Label(self.F_ekle,text="Kitap Adı: ").grid(row=0,column=0,pady=5,sticky=W)
-        self.E1 = Entry(self.F_ekle, width=35)
-        self.E1.grid(row=0,column=1,pady=5)
-
-        Label(self.F_ekle,text="Yazar: ").grid(row=1,column=0,pady=5,sticky=W)
-        self.E2 = Entry(self.F_ekle, width=35)
-        self.E2.grid(row=1,column=1,pady=5)
-
-        Label(self.F_ekle,text="Yayın Evi: ").grid(row=2,column=0,pady=5,sticky=W)
-        self.E3 = Entry(self.F_ekle, width=35)
-        self.E3.grid(row=2,column=1,pady=5)
-
-        Label(self.F_ekle,text="Sayfa Sayısı: ").grid(row=3,column=0,pady=5,sticky=W)
-        self.SS = Spinbox(self.F_ekle, from_=1, to = 999, width=5)
-        self.SS.grid(row=3,column=1,pady=5,sticky=W)
-
-        Label(self.F_ekle,text="Kaçıncı Baskı: ").grid(row=4,column=0,pady=5,sticky=W)
-        self.BasimSay = Spinbox(self.F_ekle, from_=1, to = 999, width=5)
-        self.BasimSay.grid(row=4,column=1,pady=5,sticky=W)
-
-        Label(self.F_ekle,text="Yayın Yılı: ").grid(row=5,column=0,pady=5,sticky=W)
-        self.BasimYil = Spinbox(self.F_ekle, from_=0, to = 2021, width=5)
-        self.BasimYil.grid(row=5,column=1,sticky=W)
-
-        B3 = Button(self.F_ekle, text="KAYIT ET",command=self.kayit_et,fg="red", cursor="hand2", width=15)
-        B3.grid(row=5,column=1,pady=8,sticky=NE)
+DB_PATH = Path(__file__).resolve().parent / "baglan.sql"
+CURRENT_YEAR = datetime.now().year
+CSV_HEADERS = [
+    "ID",
+    "Kitap Adı",
+    "Yazar",
+    "Yayın Evi",
+    "Sayfa Sayısı",
+    "Baskı",
+    "Yayın Yılı",
+]
 
 
-    def kayit_et(self):
-        try:
-            self.im.execute("CREATE TABLE IF NOT EXISTS kitaplar (id INTEGER PRIMARY KEY, Kitap_Adi VARCHAR(45), Yazar VARCHAR(45), Yayin_Evi VARCHAR(45), Sayfa_Sayisi INT, Baski INT, Yayin_Yili)") # Tablo oluşturma
-            self.im.execute("INSERT INTO kitaplar VALUES (null,'"+self.E1.get()+"','"+self.E2.get()+"','"+self.E3.get()+"','"+self.SS.get()+"','"+self.BasimSay.get()+"','"+self.BasimYil.get()+"')")  # Veri ekleme
-            self.baglanti.commit()
-            say = Label(self.F_ekle, text="Kayıt Başarılı.", font="bold", fg="green")
-            say.grid(row=6,column=1,pady=8,sticky=W)
-            say.after(2000, say.destroy)
-        except:
-            messagebox.showerror("Hata","Galiba Kayıt Edilemedi.")
+class KitapDB:
+    """SQLite veritabanı katmanı — mevcut baglan.sql şemasıyla tam uyumlu."""
 
-    def listele(self):
-        try:
-            if self.F_ekle:
-                self.F_ekle.destroy()
-            if self.F_listele:
-                self.F_listele.destroy()
-            self.F_listele = Frame(self.master)
-            self.F_listele.place(x=0,y=120)
-            self.im.execute("SELECT * FROM kitaplar")
-            data = self.im.fetchall()
-            def search():
-                deget = self.ara.get()
-                query = "SELECT id, Kitap_Adi, Yazar, Yayin_Evi, Sayfa_Sayisi, Baski, Yayin_Yili FROM kitaplar WHERE Kitap_Adi LIKE '%"+deget+"%' OR Yazar LIKE '%"+deget+"%' OR Yayin_Evi LIKE '%"+deget+"%'"
-                self.im.execute(query)
-                rows = self.im.fetchall()
-                update(rows)
-                bulunanVeri = len(rows)
-                toplamverilbl["text"] = ""
-                AraLBL["text"] = "Bulunan Veri: "+str(bulunanVeri)
-                AraLBL.grid(row=3,column=0,sticky=W)
+    def __init__(self, db_path: Path | str = DB_PATH) -> None:
+        self.conn = sqlite3.connect(str(db_path))
+        self.cursor = self.conn.cursor()
+        self.init_schema()
 
-            self.ara = Entry(self.F_listele,width=35)
-            self.ara.grid(row=0,column=0,sticky=W,pady=20,padx=10)
-            self.araBTN = Button(self.F_listele, text="Ara",fg="blue",command=search,width=5)
-            self.araBTN.grid(row=0,column=0,sticky=W,pady=20,padx=230)
+    def init_schema(self) -> None:
+        self.cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS kitaplar (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                Kitap_Adi VARCHAR(120) NOT NULL,
+                Yazar VARCHAR(120) DEFAULT '',
+                Yayin_Evi VARCHAR(120) DEFAULT '',
+                Sayfa_Sayisi INT DEFAULT 0,
+                Baski INT DEFAULT 1,
+                Yayin_Yili INT
+            )
+            """
+        )
+        self.conn.commit()
 
-            self.tv = ttk.Treeview(self.F_listele, columns=(1,2,3,4,5,6,7), show='headings', height=10)
-            self.tv.grid()
-            self.tv.bind("<Button-3>", self.popup)
-            self.tv.heading(1, text='ID')
-            self.tv.heading(2, text='Kitap Adı')
-            self.tv.heading(3, text='Yazar')
-            self.tv.heading(4, text='Yayın Evi')
-            self.tv.heading(5, text='Sayfa Sayısı')
-            self.tv.heading(6, text='Baskı')
-            self.tv.heading(7, text='Yayın Yılı')
+    def add(
+        self,
+        kitap_adi: str,
+        yazar: str,
+        yayin_evi: str,
+        sayfa_sayisi: int,
+        baski: int,
+        yayin_yili: int,
+    ) -> int:
+        self.cursor.execute(
+            """
+            INSERT INTO kitaplar
+                (Kitap_Adi, Yazar, Yayin_Evi, Sayfa_Sayisi, Baski, Yayin_Yili)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (kitap_adi, yazar, yayin_evi, sayfa_sayisi, baski, yayin_yili),
+        )
+        self.conn.commit()
+        return int(self.cursor.lastrowid)
 
-            self.tv.column("1",minwidth=10,width=27)
-            self.tv.column("2",minwidth=50,width=250)
-            self.tv.column("3",minwidth=50,width=198)
-            self.tv.column("4",minwidth=50,width=100)
-            self.tv.column("5",minwidth=10,width=60)
-            self.tv.column("6",minwidth=10,width=40)
-            self.tv.column("7",minwidth=10,width=60)
-
-            sb = Scrollbar(self.F_listele, orient=VERTICAL,command=self.tv.yview)
-            sb.grid(row=1,column=1,sticky=NS)
-            sb2 = Scrollbar(self.F_listele, orient=HORIZONTAL, command=self.tv.xview)
-            sb2.grid(row=2,column=0,sticky=EW)
-            
-            toplamVeri = f"{len(data)} Veri Bulundu."
-            toplamverilbl = Label(self.F_listele,text=toplamVeri)
-            toplamverilbl.grid(row=3,column=0,sticky=W) #.place(x=0, y=380)
-            Button(self.F_listele, text="Tabloyu Yenile",fg="red", command=self.Yenile).grid(row=3,column=0,sticky=S)
-            AraLBL = Label(self.F_listele)
-
-            self.tv.config(yscrollcommand=sb2.set)
-            self.tv.configure(yscrollcommand=sb.set, xscrollcommand=sb2.set)
-            s = 1
-            for i in data:
-                self.tv.insert(parent='', index=s, iid=s, values=(i[0],i[1],i[2],i[3],i[4],i[5],i[6]))
-                s += 1
-
-            def update(rows):
-                self.tv.delete(*self.tv.get_children())
-                for i in rows:
-                    self.tv.insert("","end",values=i)
-        except:
-            messagebox.showwarning("Hata", "Veri Tabanı Bulunamadı")
-    def Yenile(self):
-        self.F_listele.destroy()
-        self.listele()
-
-    def popup(self, event):
-        iid = self.tv.identify_row(event.y)
-        if iid:
-            m = Menu(root, tearoff=0)
-            m.add_command(label="Düzenle", command=self.Duzenle)
-            m.add_command(label="Satırı Kopyala", command=self.Kopyala)
-
-            self.tv.selection_set(iid)
-            self.at = self.tv.selection_set(iid)
-            m.post(event.x_root, event.y_root)
+    def fetch_all(self, query: str = "") -> list[tuple]:
+        q = query.strip()
+        if not q:
+            self.cursor.execute(
+                """
+                SELECT id, Kitap_Adi, Yazar, Yayin_Evi, Sayfa_Sayisi, Baski, Yayin_Yili
+                FROM kitaplar
+                ORDER BY id DESC
+                """
+            )
         else:
+            like = f"%{q}%"
+            self.cursor.execute(
+                """
+                SELECT id, Kitap_Adi, Yazar, Yayin_Evi, Sayfa_Sayisi, Baski, Yayin_Yili
+                FROM kitaplar
+                WHERE Kitap_Adi LIKE ? OR Yazar LIKE ? OR Yayin_Evi LIKE ?
+                ORDER BY id DESC
+                """,
+                (like, like, like),
+            )
+        return self.cursor.fetchall()
+
+    def update(
+        self,
+        book_id: int,
+        kitap_adi: str,
+        yazar: str,
+        yayin_evi: str,
+        sayfa_sayisi: int,
+        baski: int,
+        yayin_yili: int,
+    ) -> None:
+        self.cursor.execute(
+            """
+            UPDATE kitaplar
+            SET Kitap_Adi = ?, Yazar = ?, Yayin_Evi = ?,
+                Sayfa_Sayisi = ?, Baski = ?, Yayin_Yili = ?
+            WHERE id = ?
+            """,
+            (kitap_adi, yazar, yayin_evi, sayfa_sayisi, baski, yayin_yili, book_id),
+        )
+        self.conn.commit()
+
+    def delete(self, book_id: int) -> None:
+        self.cursor.execute("DELETE FROM kitaplar WHERE id = ?", (book_id,))
+        self.conn.commit()
+
+    def export_csv(self, path: Path | str, query: str = "") -> int:
+        rows = self.fetch_all(query)
+        with open(path, "w", newline="", encoding="utf-8-sig") as f:
+            writer = csv.writer(f, delimiter=";")
+            writer.writerow(CSV_HEADERS)
+            writer.writerows(rows)
+        return len(rows)
+
+    def close(self) -> None:
+        self.conn.close()
+
+
+def validate_book_fields(
+    kitap_adi: str,
+    yazar: str,
+    yayin_evi: str,
+    sayfa_str: str,
+    baski_str: str,
+    yil_str: str,
+) -> tuple[str, str, str, int, int, int]:
+    """Form alanlarını doğrular; hata durumunda ValueError fırlatır."""
+    adi = kitap_adi.strip()
+    if not adi:
+        raise ValueError("Kitap adı boş bırakılamaz.")
+
+    def parse_int(raw: str, label: str, low: int, high: int) -> int:
+        try:
+            val = int(raw.strip())
+        except ValueError as exc:
+            raise ValueError(f"{label} geçerli bir sayı olmalıdır.") from exc
+        if not (low <= val <= high):
+            raise ValueError(f"{label} {low} ile {high} arasında olmalıdır.")
+        return val
+
+    sayfa = parse_int(sayfa_str, "Sayfa sayısı", 1, 20000)
+    baski = parse_int(baski_str, "Kaçıncı baskı", 1, 999)
+    yil = parse_int(yil_str, "Yayın yılı", 1000, CURRENT_YEAR)
+    return adi, yazar.strip(), yayin_evi.strip(), sayfa, baski, yil
+
+
+def format_book_row(values: tuple | list) -> str:
+    _, adi, yazar, yayin_evi, sayfa, baski, yil = values
+    meta = ", ".join(p for p in [str(yayin_evi).strip(), str(yil).strip()] if p)
+    head = f"{adi} — {yazar}" if str(yazar).strip() else str(adi)
+    if meta:
+        head = f"{head} ({meta})"
+    return f"{head} | {sayfa} sayfa, {baski}. baskı"
+
+
+class KitapApp:
+    def __init__(self, master: Tk) -> None:
+        self.master = master
+        self.db = KitapDB()
+        self.sort_state: dict[str, bool] = {}
+
+        self.master.title("Kitap Kayıt Otomasyonu")
+        self.master.geometry("860x560")
+        self.master.minsize(720, 460)
+        self.master.protocol("WM_DELETE_WINDOW", self.on_close)
+
+        style = ttk.Style(self.master)
+        try:
+            style.theme_use("clam")
+        except Exception:
             pass
 
-    def Duzenle(self):
-        focus = self.tv.focus()
-        numara = self.tv.item(focus)["values"][0]
-        yeniWin = Toplevel()
-        yeniWin.wm_title("Düzenle")
-        windowWidth = yeniWin.winfo_reqwidth()
-        windowHeight = yeniWin.winfo_reqheight()
-        positionRight = int(yeniWin.winfo_screenwidth()/2 - windowWidth/1)
-        positionDown = int(yeniWin.winfo_screenheight()/3 - windowHeight/3)
-        yeniWin.geometry(f"300x320+{positionRight}+{positionDown}")
-        yeniWin.resizable(width=False, height=False)
+        self.container = ttk.Frame(self.master, padding=14)
+        self.container.pack(fill=BOTH, expand=True)
 
-        def veriKayit():
-            # Veri Tabanını oluştur
-            self.im.execute("CREATE TABLE IF NOT EXISTS kitaplar (Kitap Adı VARCHAR(45), Yazar VARCHAR(45), Yayin Evi VARCHAR(45), Sayfa Sayısı INT, Baskı INT, Yayın Yılı)") # Tablo oluşturma
+        nav = ttk.Frame(self.container)
+        nav.pack(fill=X, pady=(0, 12))
 
-            self.im.execute("UPDATE kitaplar SET Kitap_Adi = ?, yazar = ?, Yayin_Evi = ?, Sayfa_Sayisi = ?, Baski = ?, Yayin_Yili = ? WHERE id = ?", (self.E1.get(),self.E2.get(),self.E3.get(),self.SS.get(),self.BasimSay.get(),self.BasimYil.get(),numara))
-            self.baglanti.commit()
-            say = Label(yeniWin,text="Kayıt Edildi.", font="bold", fg="green")
-            say.pack(side=BOTTOM)
-            say.after(2000, say.destroy)
-        def veriDuzenle():
-            self.E1.config(state="normal")
-            self.E2.config(state="normal")
-            self.E3.config(state="normal")
-            self.SS.config(state="normal")
-            self.BasimSay.config(state="normal")
-            self.BasimYil.config(state="normal")
-            B3.config(state="normal",cursor="hand2")
-        def veriSil():
-            evet = messagebox.askyesno("Sil","Veri Tabanından silmek istiyormusunuz?")
-            if evet:
-                self.im.execute("DELETE FROM kitaplar WHERE id = ?",[numara])
-                self.baglanti.commit()
-                yeniWin.destroy()
-        F_ekle = Frame(yeniWin)
-        F_ekle.pack()
-        kopya = self.tv.focus()
-        Label(F_ekle,text="Kitap Adı: ").grid(row=0,column=0,pady=5,sticky=W)
-        
-        self.E1 = Entry(F_ekle, width=35)
-        self.E1.insert(0, self.tv.item(kopya)["values"][1])
-        # print(self.tv.item(kopya)["values"][3])
-        self.E1.config(state="disable")
-        self.E1.grid(row=0,column=1,pady=5)
-        Label(F_ekle,text="Yazar: ").grid(row=1,column=0,pady=5,sticky=W)
-        self.E2 = Entry(F_ekle, width=35)
-        self.E2.insert(0, self.tv.item(kopya)["values"][2])
-        self.E2.config(state="disable")
-        self.E2.grid(row=1,column=1,pady=5)
-        Label(F_ekle,text="Yayın Evi: ").grid(row=2,column=0,pady=5,sticky=W)
-        self.E3 = Entry(F_ekle, width=35)
-        self.E3.insert(0, self.tv.item(kopya)["values"][3])
-        self.E3.config(state="disable")
-        self.E3.grid(row=2,column=1,pady=5)
-        Label(F_ekle,text="Sayfa Sayısı: ").grid(row=3,column=0,pady=5,sticky=W)
-        self.SS = Spinbox(F_ekle, width=5)
-        self.SS.insert(0, self.tv.item(kopya)["values"][4])
-        self.SS.config(state="disable")
-        self.SS.grid(row=3,column=1,pady=5,sticky=W)
-        Label(F_ekle,text="Kaçıncı Baskı: ").grid(row=4,column=0,pady=5,sticky=W)
-        self.BasimSay = Spinbox(F_ekle, width=5)
-        self.BasimSay.insert(0, self.tv.item(kopya)["values"][5])
-        self.BasimSay.config(state="disable")
-        self.BasimSay.grid(row=4,column=1,pady=5,sticky=W)
-        Label(F_ekle,text="Yayın Yılı: ").grid(row=5,column=0,pady=5,sticky=W)
-        self.BasimYil = Spinbox(F_ekle, width=5)
-        self.BasimYil.insert(0, self.tv.item(kopya)["values"][6])
-        self.BasimYil.config(state="disable")
-        self.BasimYil.grid(row=5,column=1,sticky=W)
-        B3 = Button(F_ekle, text="KAYIT ET",command=veriKayit,fg="green", width=15)
-        B3.config(state="disable")
-        B3.grid(row=5,column=1,pady=8,sticky=NE)
-        
-        B4 = Button(F_ekle,text="Düzenle",command=veriDuzenle,fg="blue", cursor="hand2", width=15)
-        B4.grid(row=6,column=1,pady=8,sticky=NE)
+        ttk.Button(nav, text="Kitap Ekle", command=self.show_add_view, width=16).pack(
+            side=LEFT, padx=(0, 8)
+        )
+        ttk.Button(
+            nav, text="Kitap Listele", command=self.show_list_view, width=16
+        ).pack(side=LEFT, padx=(0, 8))
+        ttk.Button(nav, text="CSV Dışa Aktar", command=self.export_csv, width=16).pack(
+            side=RIGHT
+        )
 
-        B5 = Button(F_ekle,text="Veriyi Sil",command=veriSil,fg="red", cursor="hand2", width=15)
-        B5.grid(row=8,column=1,pady=8,sticky=NE)
-    
-    def Kopyala(self):
-        kopya = self.tv.focus()
+        self.content = ttk.Frame(self.container)
+        self.content.pack(fill=BOTH, expand=True)
+
+        self.status_lbl = ttk.Label(self.container, text="", foreground="#2563EB")
+        self.status_lbl.pack(fill=X, pady=(8, 0))
+
+        credit = ttk.Label(
+            self.master,
+            text="Orijinal geliştirici: yazilimfuryasi.com (@yazilimfuryasi)  ·  Katkı: Devtraycat",
+            foreground="#6B7280",
+            cursor="hand2",
+            font=("TkDefaultFont", 8),
+        )
+        credit.pack(side=BOTTOM, pady=(0, 6))
+        credit.bind(
+            "<Button-1>",
+            lambda _e: webbrowser.open_new("https://www.instagram.com/yazilimfuryasi/"),
+        )
+
+        self.tv: ttk.Treeview | None = None
+        self.search_entry: ttk.Entry | None = None
+        self.summary_lbl: ttk.Label | None = None
+        self.current_query = ""
+
+        self.show_list_view()
+
+    def set_status(self, text: str, error: bool = False) -> None:
+        self.status_lbl.config(
+            text=text, foreground="#DC2626" if error else "#16A34A"
+        )
+        self.master.after(3000, lambda: self.status_lbl.config(text=""))
+
+    def clear_content(self) -> None:
+        for child in self.content.winfo_children():
+            child.destroy()
+        self.tv = None
+        self.search_entry = None
+        self.summary_lbl = None
+
+    def show_add_view(self) -> None:
+        self.clear_content()
+        form = ttk.LabelFrame(self.content, text="Yeni Kitap Kaydı", padding=18)
+        form.pack(pady=16)
+
+        fields: dict[str, ttk.Widget] = {}
+
+        def add_entry(row: int, label: str) -> ttk.Entry:
+            ttk.Label(form, text=label).grid(row=row, column=0, sticky=W, pady=6, padx=(0, 12))
+            entry = ttk.Entry(form, width=40)
+            entry.grid(row=row, column=1, sticky=EW, pady=6)
+            return entry
+
+        def add_spin(row: int, label: str, low: int, high: int, default: int) -> ttk.Spinbox:
+            ttk.Label(form, text=label).grid(row=row, column=0, sticky=W, pady=6, padx=(0, 12))
+            spin = ttk.Spinbox(form, from_=low, to=high, width=10)
+            spin.set(str(default))
+            spin.grid(row=row, column=1, sticky=W, pady=6)
+            return spin
+
+        e_adi = add_entry(0, "Kitap Adı:")
+        e_yazar = add_entry(1, "Yazar:")
+        e_yayin = add_entry(2, "Yayın Evi:")
+        s_sayfa = add_spin(3, "Sayfa Sayısı:", 1, 20000, 100)
+        s_baski = add_spin(4, "Kaçıncı Baskı:", 1, 999, 1)
+        s_yil = add_spin(5, "Yayın Yılı:", 1000, CURRENT_YEAR, CURRENT_YEAR)
+        fields["adi"] = e_adi
+
+        def save() -> None:
+            try:
+                data = validate_book_fields(
+                    e_adi.get(),
+                    e_yazar.get(),
+                    e_yayin.get(),
+                    s_sayfa.get(),
+                    s_baski.get(),
+                    s_yil.get(),
+                )
+                self.db.add(*data)
+            except ValueError as err:
+                messagebox.showwarning("Eksik veya Hatalı Bilgi", str(err), parent=self.master)
+                return
+            except sqlite3.Error as err:
+                messagebox.showerror("Veritabanı Hatası", str(err), parent=self.master)
+                return
+
+            e_adi.delete(0, END)
+            e_yazar.delete(0, END)
+            e_yayin.delete(0, END)
+            s_sayfa.set("100")
+            s_baski.set("1")
+            s_yil.set(str(CURRENT_YEAR))
+            e_adi.focus_set()
+            self.set_status("Kitap kaydedildi.")
+
+        btn_row = ttk.Frame(form)
+        btn_row.grid(row=6, column=1, sticky=E, pady=(14, 0))
+        ttk.Button(btn_row, text="Kaydet", command=save, width=16).pack(side=RIGHT)
+        e_adi.focus_set()
+
+    def show_list_view(self) -> None:
+        self.clear_content()
+
+        top = ttk.Frame(self.content)
+        top.pack(fill=X, pady=(0, 8))
+
+        ttk.Label(top, text="Ara:").pack(side=LEFT, padx=(0, 6))
+        self.search_entry = ttk.Entry(top, width=36)
+        self.search_entry.pack(side=LEFT, padx=(0, 6))
+        if self.current_query:
+            self.search_entry.insert(0, self.current_query)
+        self.search_entry.bind("<Return>", lambda _e: self.refresh_table())
+        self.search_entry.bind("<KeyRelease>", lambda _e: self.refresh_table())
+
+        ttk.Button(top, text="Ara", command=self.refresh_table, width=8).pack(
+            side=LEFT, padx=(0, 4)
+        )
+        ttk.Button(top, text="Temizle", command=self.clear_search, width=8).pack(
+            side=LEFT, padx=(0, 8)
+        )
+        ttk.Button(top, text="Yenile", command=self.refresh_table, width=9).pack(
+            side=RIGHT
+        )
+
+        table_frame = ttk.Frame(self.content)
+        table_frame.pack(fill=BOTH, expand=True)
+        table_frame.rowconfigure(0, weight=1)
+        table_frame.columnconfigure(0, weight=1)
+
+        cols = ("id", "adi", "yazar", "yayin", "sayfa", "baski", "yil")
+        widths = (44, 240, 175, 130, 82, 58, 76)
+        self.tv = ttk.Treeview(table_frame, columns=cols, show="headings", selectmode="browse")
+
+        for col, header, w in zip(cols, CSV_HEADERS, widths):
+            self.tv.heading(
+                col,
+                text=header,
+                command=lambda c=col: self.sort_by_column(c),
+            )
+            self.tv.column(
+                col,
+                width=w,
+                minwidth=40,
+                anchor=E if col in ("id", "sayfa", "baski", "yil") else W,
+            )
+
+        yscroll = ttk.Scrollbar(table_frame, orient=VERTICAL, command=self.tv.yview)
+        xscroll = ttk.Scrollbar(table_frame, orient=HORIZONTAL, command=self.tv.xview)
+        self.tv.configure(yscrollcommand=yscroll.set, xscrollcommand=xscroll.set)
+
+        self.tv.grid(row=0, column=0, sticky=N + S + E + W)
+        yscroll.grid(row=0, column=1, sticky=NS)
+        xscroll.grid(row=1, column=0, sticky=EW)
+
+        self.tv.bind("<Double-1>", lambda _e: self.open_edit_dialog())
+        self.tv.bind("<Button-3>", self.show_context_menu)
+        self.tv.bind("<Button-2>", self.show_context_menu)  # macOS sağ tık
+
+        bottom = ttk.Frame(self.content)
+        bottom.pack(fill=X, pady=(8, 0))
+        self.summary_lbl = ttk.Label(bottom, text="")
+        self.summary_lbl.pack(side=LEFT)
+
+        ttk.Button(bottom, text="Seçileni Düzenle", command=self.open_edit_dialog).pack(
+            side=RIGHT, padx=(6, 0)
+        )
+        ttk.Button(bottom, text="Kopyala", command=self.copy_selected).pack(side=RIGHT)
+
+        self.refresh_table()
+
+    def clear_search(self) -> None:
+        if self.search_entry is not None:
+            self.search_entry.delete(0, END)
+        self.current_query = ""
+        self.refresh_table()
+
+    def refresh_table(self) -> None:
+        if self.tv is None:
+            return
+        query = self.search_entry.get().strip() if self.search_entry is not None else ""
+        self.current_query = query
+        try:
+            rows = self.db.fetch_all(query)
+        except sqlite3.Error as err:
+            messagebox.showerror("Veritabanı Hatası", str(err), parent=self.master)
+            return
+
+        self.tv.delete(*self.tv.get_children())
+        total_pages = 0
+        for row in rows:
+            self.tv.insert("", END, values=row)
+            try:
+                total_pages += int(row[4] or 0)
+            except (TypeError, ValueError):
+                pass
+
+        if self.summary_lbl is not None:
+            prefix = "Bulunan" if query else "Toplam"
+            self.summary_lbl.config(
+                text=f"{prefix}: {len(rows)} kitap · {total_pages:,} sayfa".replace(",", ".")
+            )
+
+    def sort_by_column(self, col: str) -> None:
+        if self.tv is None:
+            return
+        reverse = self.sort_state.get(col, False)
+        numeric_cols = {"id", "sayfa", "baski", "yil"}
+
+        items = [(self.tv.set(k, col), k) for k in self.tv.get_children("")]
+        if col in numeric_cols:
+            def key_fn(item: tuple[str, str]):
+                try:
+                    return int(item[0])
+                except ValueError:
+                    return -1
+        else:
+            def key_fn(item: tuple[str, str]):
+                return item[0].casefold()
+
+        items.sort(key=key_fn, reverse=reverse)
+        for index, (_, iid) in enumerate(items):
+            self.tv.move(iid, "", index)
+        self.sort_state[col] = not reverse
+
+    def _get_selected_values(self) -> tuple | None:
+        if self.tv is None:
+            return None
+        selected = self.tv.focus()
+        if not selected:
+            messagebox.showinfo("Seçim Yok", "Lütfen önce bir kitap seçin.", parent=self.master)
+            return None
+        values = self.tv.item(selected).get("values")
+        if not values:
+            return None
+        return tuple(values)
+
+    def show_context_menu(self, event) -> None:
+        if self.tv is None:
+            return
+        iid = self.tv.identify_row(event.y)
+        if not iid:
+            return
+        self.tv.selection_set(iid)
+        self.tv.focus(iid)
+
+        menu = Menu(self.master, tearoff=0)
+        menu.add_command(label="Düzenle / Sil", command=self.open_edit_dialog)
+        menu.add_command(label="Bilgiyi Kopyala", command=self.copy_selected)
+        menu.tk_popup(event.x_root, event.y_root)
+
+    def open_edit_dialog(self) -> None:
+        values = self._get_selected_values()
+        if values is None:
+            return
+        book_id = int(values[0])
+
+        win = Toplevel(self.master)
+        win.title(f"Kitap Düzenle — ID: {book_id}")
+        win.resizable(False, False)
+        win.transient(self.master)
+        win.grab_set()
+
+        frame = ttk.Frame(win, padding=16)
+        frame.pack(fill=BOTH, expand=True)
+
+        def row_entry(r: int, label: str, val: object) -> ttk.Entry:
+            ttk.Label(frame, text=label).grid(row=r, column=0, sticky=W, pady=5, padx=(0, 10))
+            entry = ttk.Entry(frame, width=36)
+            entry.insert(0, str(val))
+            entry.grid(row=r, column=1, sticky=EW, pady=5)
+            return entry
+
+        def row_spin(r: int, label: str, low: int, high: int, val: object) -> ttk.Spinbox:
+            ttk.Label(frame, text=label).grid(row=r, column=0, sticky=W, pady=5, padx=(0, 10))
+            spin = ttk.Spinbox(frame, from_=low, to=high, width=10)
+            spin.set(str(val))
+            spin.grid(row=r, column=1, sticky=W, pady=5)
+            return spin
+
+        e_adi = row_entry(0, "Kitap Adı:", values[1])
+        e_yazar = row_entry(1, "Yazar:", values[2])
+        e_yayin = row_entry(2, "Yayın Evi:", values[3])
+        s_sayfa = row_spin(3, "Sayfa Sayısı:", 1, 20000, values[4])
+        s_baski = row_spin(4, "Kaçıncı Baskı:", 1, 999, values[5])
+        s_yil = row_spin(5, "Yayın Yılı:", 1000, CURRENT_YEAR, values[6])
+
+        def save_changes() -> None:
+            try:
+                data = validate_book_fields(
+                    e_adi.get(),
+                    e_yazar.get(),
+                    e_yayin.get(),
+                    s_sayfa.get(),
+                    s_baski.get(),
+                    s_yil.get(),
+                )
+                self.db.update(book_id, *data)
+            except ValueError as err:
+                messagebox.showwarning("Eksik veya Hatalı Bilgi", str(err), parent=win)
+                return
+            except sqlite3.Error as err:
+                messagebox.showerror("Veritabanı Hatası", str(err), parent=win)
+                return
+
+            win.destroy()
+            self.refresh_table()
+            self.set_status("Kayıt güncellendi.")
+
+        def delete_book() -> None:
+            if not messagebox.askyesno(
+                "Silme Onayı",
+                f"'{values[1]}' kaydını silmek istediğinize emin misiniz?",
+                parent=win,
+            ):
+                return
+            try:
+                self.db.delete(book_id)
+            except sqlite3.Error as err:
+                messagebox.showerror("Veritabanı Hatası", str(err), parent=win)
+                return
+
+            win.destroy()
+            self.refresh_table()
+            self.set_status("Kayıt silindi.")
+
+        btns = ttk.Frame(frame)
+        btns.grid(row=6, column=0, columnspan=2, sticky=EW, pady=(14, 0))
+        ttk.Button(btns, text="Sil", command=delete_book).pack(side=LEFT)
+        ttk.Button(btns, text="İptal", command=win.destroy).pack(side=RIGHT, padx=(6, 0))
+        ttk.Button(btns, text="Kaydet", command=save_changes).pack(side=RIGHT)
+
+    def copy_selected(self) -> None:
+        values = self._get_selected_values()
+        if values is None:
+            return
+        formatted = format_book_row(values)
         self.master.clipboard_clear()
-        self.master.clipboard_append(self.tv.item(kopya)["values"])
-        say = Label(self.master,text="Kopyalandı", font="bold", fg="red")
-        say.pack(side=BOTTOM)
-        say.after(2000, say.destroy)
+        self.master.clipboard_append(formatted)
+        self.set_status("Panoya kopyalandı.")
 
-    def exitProgram(self):
-        exit()
+    def export_csv(self) -> None:
+        default_name = f"kitaplar_{datetime.now().strftime('%Y%m%d')}.csv"
+        path = filedialog.asksaveasfilename(
+            parent=self.master,
+            title="CSV Olarak Dışa Aktar",
+            defaultextension=".csv",
+            initialfile=default_name,
+            filetypes=[("CSV Dosyası", "*.csv"), ("Tüm Dosyalar", "*.*")],
+        )
+        if not path:
+            return
+        try:
+            count = self.db.export_csv(path, self.current_query)
+        except OSError as err:
+            messagebox.showerror("Dışa Aktarma Hatası", str(err), parent=self.master)
+            return
+        self.set_status(f"{count} kayıt CSV olarak dışa aktarıldı.")
 
-root = Tk()
-app = Window(root)
-root.wm_title("Kitap Kayıt Sistemi | 20.05.2021")
+    def on_close(self) -> None:
+        self.db.close()
+        self.master.destroy()
 
-windowWidth = root.winfo_reqwidth()
-windowHeight = root.winfo_reqheight()
-positionRight = int(root.winfo_screenwidth()/3 - windowWidth/2)
-positionDown = int(root.winfo_screenheight()/3 - windowHeight/2)
-root.geometry(f"755x520+{positionRight}+{positionDown}")
-root.resizable(width=False, height=False)
 
-def callback(url):
-    webbrowser.open_new(url)
-me = Label(root, text="Developer: yazilimfuryasi.com | @yazilimfuryasi", fg="#6E7371",cursor="hand2",font="Verdana 7 bold")
-me.pack(side=BOTTOM)
-me.bind("<Button-1>", lambda e: callback(webbrowser.open_new("https://www.instagram.com/yazilimfuryasi/")))
+def main() -> None:
+    root = Tk()
+    KitapApp(root)
+    root.mainloop()
 
-root.mainloop()
+
+if __name__ == "__main__":
+    main()
