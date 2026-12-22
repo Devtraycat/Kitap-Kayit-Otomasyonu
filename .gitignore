@@ -1,0 +1,13 @@
+# Yerel SQLite veritabanı ve dışa aktarımlar
+baglan.sql
+*.csv
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS
+.DS_Store
+Thumbs.db
